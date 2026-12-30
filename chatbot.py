@@ -82,12 +82,18 @@ def _call_ai(message, history, analysis):
             messages.append({'role': turn['role'], 'content': redact(str(turn['content'])[:MAX_MESSAGE_CHARS])})
     messages.append({'role': 'user', 'content': redact(message)})
 
-    body = json.dumps({'model': model, 'messages': messages, 'temperature': 0.3}).encode()
+    payload = {'model': model, 'messages': messages, 'temperature': 0.3}
+    # Less "thinking" = faster replies. Set AI_REASONING_EFFORT to empty in .env to use the model default.
+    effort = os.getenv('AI_REASONING_EFFORT', 'low').strip()
+    if effort:
+        payload['reasoning_effort'] = effort
+    body = json.dumps(payload).encode()
     req = urllib.request.Request(
         base_url + 'chat/completions', data=body, method='POST',
         headers={'Content-Type': 'application/json',
                  'Authorization': f"Bearer {os.getenv('AI_API_KEY', '').strip()}"})
-    with urllib.request.urlopen(req, timeout=25) as resp:
+    timeout = float(os.getenv('AI_TIMEOUT', '45'))
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
         data = json.loads(resp.read().decode())
     reply = (data['choices'][0]['message'].get('content') or '').strip()
     if not reply:
